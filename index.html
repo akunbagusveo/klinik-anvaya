@@ -2066,24 +2066,54 @@
         <!-- ======================================================= -->
         <div id="pengingatKontrol" class="tab-content">
             <h2>Worklist Pengingat Kontrol</h2>
-            <p style="color: #666;">Daftar antrean pasien yang harus dihubungi hari ini, besok, atau minggu depan.</p>
+            <p style="color: #666;">Daftar antrean pasien yang harus dihubungi sesuai jadwal kontrol dari dokter.</p>
             
-            <div class="form-group" style="background: white; padding: 20px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); display: flex; gap: 10px; align-items: flex-end;">
-                <div style="flex-grow: 1;">
-                    <label for="filterWaktuKontrol" style="font-weight: bold; margin-bottom: 8px; display: block;">Tampilkan Jadwal (Waktu Target):</label>
-                    <select id="filterWaktuKontrol" onchange="window.renderTabelPengingat()" style="height: 42px; width: 100%; max-width: 400px; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
+            <div class="form-group" style="background: white; padding: 20px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;">
+                <!-- 1. Preset Rentang Waktu -->
+                <div style="flex: 1 1 240px;">
+                    <label for="filterWaktuKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Tampilkan Jadwal (Waktu Target):</label>
+                    <select id="filterWaktuKontrol" onchange="window.onUbahPresetWaktuKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
                         <option value="hari_ini">🔴 Mendesak: Jadwal Hari Ini (H-0)</option>
                         <option value="besok">🟡 Persiapan: Jadwal Besok (H-1)</option>
                         <option value="minggu_depan">🟢 7 Hari Kedepan</option>
-                        <option value="semua">📋 Semua Jadwal (Menunggu & Belum Datang)</option>
+                        <option value="bulan_depan">🟣 1 Bulan Kedepan (30 Hari)</option>
+                        <option value="custom">📅 Rentang Tanggal Custom</option>
+                        <option value="semua">📋 Semua Jadwal Aktif (Menunggu & Di-WA)</option>
                         <option value="selesai">🔵 Riwayat Kontrol Selesai</option>
                     </select>
                 </div>
-                
-                <button type="button" onclick="window.muatDataPengingat()" style="background-color: #3498db; color: white; border: none; padding: 12px 20px; border-radius: 4px; cursor: pointer; font-weight: bold; height: 42px;">🔄 Refresh Data</button>
+
+                <!-- 2. Rentang Tanggal Dinamis (Dari - Sampai) -->
+                <div style="flex: 0 1 160px;">
+                    <label for="filterTglMulaiKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Dari Tanggal:</label>
+                    <input type="date" id="filterTglMulaiKontrol" onchange="window.onUbahTanggalManualKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; box-sizing: border-box;">
+                </div>
+
+                <div style="flex: 0 1 160px;">
+                    <label for="filterTglAkhirKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Sampai Tanggal:</label>
+                    <input type="date" id="filterTglAkhirKontrol" onchange="window.onUbahTanggalManualKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; box-sizing: border-box;">
+                </div>
+
+                <!-- 3. Filter Status WA -->
+                <div style="flex: 1 1 190px;">
+                    <label for="filterStatusKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Filter Status:</label>
+                    <select id="filterStatusKontrol" onchange="window.renderTabelPengingat()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
+                        <option value="semua">📋 Semua Status</option>
+                        <option value="menunggu">⏳ Menunggu</option>
+                        <option value="sudah_wa">✅ Sudah Di-WA</option>
+                    </select>
+                </div>
+
+                <!-- 4. Tombol Refresh -->
+                <div style="flex: 0 0 auto;">
+                    <button type="button" onclick="window.muatDataPengingat()" style="background-color: #3498db; color: white; border: none; padding: 0 20px; border-radius: 4px; cursor: pointer; font-weight: bold; height: 42px; white-space: nowrap;">🔄 Refresh Data</button>
+                </div>
             </div>
 
-            <div class="table-responsive" style="margin-top: 25px;">
+            <!-- Bar Ringkasan Jumlah Dinamis -->
+            <div id="ringkasanWorklistKontrol" style="margin-top: 14px; font-size: 13px; color: #555; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;"></div>
+
+            <div class="table-responsive" style="margin-top: 12px;">
                 <table>
                     <thead>
                         <tr>
