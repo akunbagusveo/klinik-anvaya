@@ -1,9 +1,9 @@
 // =========================================================================
-// 🔔 MODUL WORKLIST PENGINGAT KONTROL (FOLLOW-UP PASIEN) — FILTER DINAMIS
+// 🔔 MODUL WORKLIST PENGINGAT KONTROL (FOLLOW-UP PASIEN) — DINAMIS PER DOKTER
 // =========================================================================
 (function() {
 
-    // 1. Variabel Privat & Konfigurasi Terpusat (Dinamis, Mudah Ditambah Kapan Saja)
+    // 1. Variabel Privat & Konfigurasi Terpusat (Dinamis)
     let rawDataKontrol = [];
 
     const PRESET_WAKTU_CONFIG = [
@@ -35,7 +35,7 @@
     };
 
     // =====================================================================
-    // HELPER DINAMIS (TANGGAL, STATUS, KEAMANAN STRING & KOLOM)
+    // HELPER DINAMIS (TANGGAL, DOKTER, STATUS, KEAMANAN STRING & KOLOM)
     // =====================================================================
     function formatYMD(d) {
         let month = '' + (d.getMonth() + 1);
@@ -73,6 +73,16 @@
         return `${tgl} ${bulanIndo[blnIdx]} ${parts[0]}`;
     }
 
+    function formatInfoDokter(namaDokter) {
+        const bersih = String(namaDokter || "").replace(/👨‍⚕️|👩‍⚕️/g, "").trim();
+        const low = bersih.toLowerCase();
+        if (!bersih || bersih === "-" || low === "undefined" || low === "dokter kami" || low === "dokter") {
+            return { key: "__tidak_diketahui__", tampil: "-", untukWa: "Dokter" };
+        }
+        const denganGelar = !low.startsWith("dr") ? `drg. ${bersih}` : bersih;
+        return { key: denganGelar.toLowerCase(), tampil: denganGelar, untukWa: denganGelar };
+    }
+
     function buatPesanWaKontrol(namaPasien, drTeks, tanggal) {
         const hariTerlambat = tanggal ? hitungSelisihHari(tanggal, new Date()) : 0;
         const tipeTemplate = hariTerlambat > 0 ? "terlewat" : "mendatang";
@@ -90,7 +100,7 @@
 
     function getJumlahKolom() {
         const thList = document.querySelectorAll('#pengingatKontrol thead th');
-        return thList.length > 0 ? thList.length : 7;
+        return thList.length > 0 ? thList.length : 8;
     }
 
     function normalizeStatusKey(statusText) {
@@ -98,7 +108,7 @@
         if (s === "telah datang (selesai)" || s.includes("telah datang") || s === "selesai") return "selesai";
         if (s === "menunggu" || s === "") return "menunggu";
         if (s.includes("wa") || s.includes("dihubungi")) return "sudah_wa";
-        return s; // Tetap dinamis jika suatu saat ada status baru di Google Sheets
+        return s;
     }
 
     function escapeJsAttr(val) {
@@ -117,7 +127,7 @@
             .replace(/"/g, "&quot;");
     }
 
-    // Membangun ulang opsi dropdown preset waktu & status secara dinamis
+    // Membangun opsi dropdown preset waktu, dokter, & status secara dinamis
     function inisialisasiDropdownPreset() {
         const selectWaktu = document.getElementById('filterWaktuKontrol');
         if (!selectWaktu) return;
@@ -127,6 +137,36 @@
             .map(p => `<option value="${p.key}">${p.label}</option>`)
             .join("");
         selectWaktu.value = PRESET_WAKTU_CONFIG.some(p => p.key === nilaiSekarang) ? nilaiSekarang : "hari_ini";
+    }
+
+    function sinkronDropdownDokterDinamis() {
+        const selectDokter = document.getElementById('filterDokterKontrol');
+        if (!selectDokter) return;
+
+        const nilaiSekarang = selectDokter.value || "semua";
+        const dokterMap = new Map();
+
+        rawDataKontrol.forEach(item => {
+            const info = formatInfoDokter(item.namaDokter);
+            if (info.key !== "__tidak_diketahui__" && !dokterMap.has(info.key)) {
+                dokterMap.set(info.key, info.tampil);
+            }
+        });
+
+        const sortedDokter = Array.from(dokterMap.entries()).sort((a, b) => a[1].localeCompare(b[1], 'id'));
+        const adaBelumTercatat = rawDataKontrol.some(item => formatInfoDokter(item.namaDokter).key === "__tidak_diketahui__");
+
+        let opsiHtml = `<option value="semua">👨‍⚕️ Semua Dokter</option>`;
+        sortedDokter.forEach(([key, label]) => {
+            opsiHtml += `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`;
+        });
+        if (adaBelumTercatat) {
+            opsiHtml += `<option value="__tidak_diketahui__">❓ Dokter Belum Tercatat</option>`;
+        }
+
+        selectDokter.innerHTML = opsiHtml;
+        const masihAda = Array.from(selectDokter.options).some(opt => opt.value === nilaiSekarang);
+        selectDokter.value = masihAda ? nilaiSekarang : "semua";
     }
 
     function sinkronDropdownStatusDinamis() {
@@ -140,7 +180,6 @@
             ["sudah_wa", STATUS_BAWAAN.sudah_wa.label]
         ]);
 
-        // Deteksi otomatis jika ada status aktif baru di Sheet JadwalKontrol
         rawDataKontrol.forEach(item => {
             const key = normalizeStatusKey(item.status);
             if (key !== "selesai" && !opsiMap.has(key)) {
@@ -155,7 +194,6 @@
         selectStatus.value = opsiMap.has(nilaiSekarang) ? nilaiSekarang : "semua";
     }
 
-    // Menyelaraskan input tanggal (Dari & Sampai) sesuai preset aktif
     function sinkronInputTanggalDariPreset(paksaTimpaCustom) {
         const selectWaktu = document.getElementById('filterWaktuKontrol');
         const inputMulai = document.getElementById('filterTglMulaiKontrol');
@@ -170,28 +208,23 @@
             inputMulai.value = preset.startOffset !== null ? tambahHari(hariIni, preset.startOffset) : "";
             inputAkhir.value = preset.endOffset !== null ? tambahHari(hariIni, preset.endOffset) : "";
         } else if (presetKey === "custom") {
-            // Jika user pilih "Custom" saat input masih kosong, isi default 1 bulan kedepan agar siap diedit
             if (paksaTimpaCustom && !inputMulai.value && !inputAkhir.value) {
                 inputMulai.value = tambahHari(hariIni, 0);
                 inputAkhir.value = tambahHari(hariIni, 30);
             }
         } else {
-            // Untuk "semua" & "selesai", kosongkan rentang agar tampil menyeluruh (tetap bisa diisi manual jika mau)
             inputMulai.value = "";
             inputAkhir.value = "";
         }
     }
 
-    // Event handler saat preset waktu diubah
     window.onUbahPresetWaktuKontrol = function() {
         sinkronInputTanggalDariPreset(true);
         window.renderTabelPengingat();
     };
 
-    // Event handler saat user mengedit tanggal mulai / akhir secara manual
     window.onUbahTanggalManualKontrol = function() {
         const selectWaktu = document.getElementById('filterWaktuKontrol');
-        // Jika sedang tidak di Riwayat Selesai, otomatis pindah ke mode Rentang Tanggal Custom
         if (selectWaktu && selectWaktu.value !== "selesai") {
             selectWaktu.value = "custom";
         }
@@ -209,7 +242,8 @@
         inisialisasiDropdownPreset();
         const selectWaktu = document.getElementById('filterWaktuKontrol');
         const inputMulai = document.getElementById('filterTglMulaiKontrol');
-        if (selectWaktu && selectWaktu.value !== "custom" && selectWaktu.value !== "semua" && selectWaktu.value !== "selesai" && inputMulai && !inputMulai.value) {
+        const inputAkhir = document.getElementById('filterTglAkhirKontrol');
+        if (selectWaktu && selectWaktu.value !== "custom" && selectWaktu.value !== "semua" && selectWaktu.value !== "selesai" && inputMulai && inputAkhir && !inputMulai.value && !inputAkhir.value) {
             sinkronInputTanggalDariPreset(false);
         }
 
@@ -226,8 +260,9 @@
         .then(res => {
             if (res.result === "success") {
                 rawDataKontrol = res.data || [];
+                sinkronDropdownDokterDinamis();
                 sinkronDropdownStatusDinamis();
-                window.renderTabelPengingat(); // Lanjut merender tabel sesuai filter aktif
+                window.renderTabelPengingat();
             } else {
                 if (tbody) tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center; color:red;">Gagal: ${escapeHtml(res.message)}</td></tr>`;
             }
@@ -239,23 +274,25 @@
     };
 
     // =====================================================================
-    // 3. FUNGSI PERENDER TABEL (FILTER RENTANG TANGGAL + FILTER STATUS)
+    // 3. FUNGSI PERENDER TABEL (FILTER TANGGAL + DOKTER + STATUS)
     // =====================================================================
     window.renderTabelPengingat = function() {
         const filterWaktuEl = document.getElementById('filterWaktuKontrol');
+        const filterDokterEl = document.getElementById('filterDokterKontrol');
         const filterStatusEl = document.getElementById('filterStatusKontrol');
         const inputMulaiEl = document.getElementById('filterTglMulaiKontrol');
         const inputAkhirEl = document.getElementById('filterTglAkhirKontrol');
         const ringkasanEl = document.getElementById('ringkasanWorklistKontrol');
         const tbody = document.getElementById('tabelPengingatBody');
-        
+
         if (!tbody) return;
 
         const colCount = getJumlahKolom();
         const filterWaktu = filterWaktuEl ? filterWaktuEl.value : "semua";
+        const filterDokter = filterDokterEl ? filterDokterEl.value : "semua";
         const isModeSelesai = filterWaktu === "selesai";
 
-        // Pengaman UX: Saat mode Riwayat Selesai, nonaktifkan filter status agar tidak bentrok
+        // Pengaman UX: Nonaktifkan filter status saat mode Riwayat Selesai
         if (filterStatusEl) {
             if (isModeSelesai) {
                 filterStatusEl.value = "semua";
@@ -273,7 +310,6 @@
         const hariIni = new Date();
         const strHariIni = formatYMD(hariIni);
 
-        // Tentukan rentang tanggal efektif dari input (fallback ke preset jika render dipanggil sebelum input terisi)
         let tglMulai = inputMulaiEl ? inputMulaiEl.value.trim() : "";
         let tglAkhir = inputAkhirEl ? inputAkhirEl.value.trim() : "";
 
@@ -289,15 +325,14 @@
             }
         }
 
-        // Validasi rentang tanggal terbalik
         if (tglMulai && tglAkhir && tglMulai > tglAkhir) {
             if (ringkasanEl) ringkasanEl.innerHTML = "";
             tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center; color:#c0392b; padding:25px;">⚠️ <b>Rentang tanggal tidak valid:</b> "Dari Tanggal" (${tglMulai}) lebih besar dari "Sampai Tanggal" (${tglAkhir}).</td></tr>`;
             return;
         }
 
-        // Tahap 1: Filter berdasarkan Waktu & Mode Selesai (untuk hitung ringkasan status akurat)
-        let dataSesuaiWaktu = rawDataKontrol.filter(item => {
+        // Tahap 1: Filter berdasarkan Waktu + Dokter + Mode Selesai
+        let dataSesuaiWaktuDokter = rawDataKontrol.filter(item => {
             const statusKey = normalizeStatusKey(item.status);
             const isSelesai = statusKey === "selesai";
 
@@ -308,19 +343,24 @@
             if (tglMulai && tglItem < tglMulai) return false;
             if (tglAkhir && tglItem > tglAkhir) return false;
 
+            if (filterDokter !== "semua") {
+                const infoDok = formatInfoDokter(item.namaDokter);
+                if (infoDok.key !== filterDokter) return false;
+            }
+
             return true;
         });
 
         // Tahap 2: Filter berdasarkan Status WA (Kombinasi AND)
-        let dataTerfilter = dataSesuaiWaktu.filter(item => {
+        let dataTerfilter = dataSesuaiWaktuDokter.filter(item => {
             if (isModeSelesai || filterStatus === "semua") return true;
             return normalizeStatusKey(item.status) === filterStatus;
         });
 
         // Update Bar Ringkasan Real-Time
         if (ringkasanEl) {
-            const jmlMenunggu = dataSesuaiWaktu.filter(i => normalizeStatusKey(i.status) === "menunggu").length;
-            const jmlSudahWa = dataSesuaiWaktu.filter(i => normalizeStatusKey(i.status) === "sudah_wa").length;
+            const jmlMenunggu = dataSesuaiWaktuDokter.filter(i => normalizeStatusKey(i.status) === "menunggu").length;
+            const jmlSudahWa = dataSesuaiWaktuDokter.filter(i => normalizeStatusKey(i.status) === "sudah_wa").length;
             const infoRentang = (tglMulai && tglAkhir)
                 ? `(${tglMulai === tglAkhir ? tglMulai : `${tglMulai} s/d ${tglAkhir}`})`
                 : (tglMulai ? `(mulai ${tglMulai})` : (tglAkhir ? `(s/d ${tglAkhir})` : `(semua tanggal)`));
@@ -329,7 +369,7 @@
                 ringkasanEl.innerHTML = `<span>Menampilkan <b>${dataTerfilter.length}</b> riwayat kontrol selesai ${infoRentang}</span>`;
             } else {
                 ringkasanEl.innerHTML = `
-                    <span>Menampilkan <b>${dataTerfilter.length}</b> dari <b>${dataSesuaiWaktu.length}</b> jadwal ${infoRentang}</span>
+                    <span>Menampilkan <b>${dataTerfilter.length}</b> dari <b>${dataSesuaiWaktuDokter.length}</b> jadwal ${infoRentang}</span>
                     <span style="background:#fef5e7; color:#b9770e; padding:3px 10px; border-radius:12px; font-weight:bold;">⏳ Menunggu: ${jmlMenunggu}</span>
                     <span style="background:#eafaf1; color:#1e8449; padding:3px 10px; border-radius:12px; font-weight:bold;">✅ Sudah Di-WA: ${jmlSudahWa}</span>
                 `;
@@ -338,7 +378,7 @@
 
         if (dataTerfilter.length === 0) {
             let pesanKosong = isModeSelesai
-                ? '📭 Belum ada riwayat pasien kontrol yang selesai pada rentang ini.'
+                ? '📭 Belum ada riwayat pasien kontrol yang selesai untuk kombinasi filter ini.'
                 : '🎉 Yeay! Tidak ada tugas pengingat kontrol untuk kombinasi filter ini.';
             tbody.innerHTML = `<tr><td colspan="${colCount}" style="text-align:center; color:#7f8c8d; padding:30px;">${pesanKosong}</td></tr>`;
             return;
@@ -347,7 +387,7 @@
         let html = "";
         dataTerfilter.forEach(item => {
             const statusKey = normalizeStatusKey(item.status);
-            // const bgRow = (item.tanggal === strHariIni && !isModeSelesai) ? "#fff3cd" : "transparent";
+            const infoDok = formatInfoDokter(item.namaDokter);
             const hariTerlambat = (!isModeSelesai && item.tanggal && item.tanggal < strHariIni)
                 ? hitungSelisihHari(item.tanggal, hariIni)
                 : 0;
@@ -376,30 +416,37 @@
                 const amanTanggal = escapeJsAttr(item.tanggal || "");
                 const amanPesan = escapeJsAttr(item.pesan || "");
                 const amanDokter = escapeJsAttr(item.namaDokter || "");
+                const amanDokterTampil = escapeJsAttr(infoDok.tampil);
 
-                tombolAksi = `<button onclick="window.kirimWaKontrol('${amanWa}', '${amanNama}', '${amanTanggal}', '${amanPesan}', ${item.row}, '${amanDokter}')" style="background:#25D366; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><i style="font-style:normal;">📲</i> Hubungi via WA</button>`;
+                tombolAksi = `
+                    <div style="display:inline-flex; gap:6px; justify-content:center; align-items:center; flex-wrap:nowrap;">
+                        <button type="button" onclick="window.kirimWaKontrol('${amanWa}', '${amanNama}', '${amanTanggal}', '${amanPesan}', ${item.row}, '${amanDokter}')" style="background:#25D366; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="Hubungi pasien via WhatsApp"><i style="font-style:normal;">📲</i> Hubungi via WA</button>
+                        <button type="button" onclick="window.tandaiSelesaiKontrol(${item.row}, '${amanNama}', '${amanDokterTampil}')" style="background:#34495e; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="Tandai jadwal ini telah datang / selesai (Manual Override)">✔️ Selesai</button>
+                    </div>
+                `;
             }
 
             const pesanTabel = escapeHtml(item.pesan || "").replace(/\n/g, '<br>');
 
             html += `
                 <tr style="background-color: ${bgRow}; transition: 0.3s;">
-                    <td style="font-weight:bold; color:#c0392b;">${escapeHtml(item.tanggal || "-")}${labelTerlambat}</td>
-                    <td>${escapeHtml(item.noRM || "-")}</td>
+                    <td style="font-weight:bold; color:#c0392b; white-space:nowrap;">${escapeHtml(item.tanggal || "-")}${labelTerlambat}</td>
+                    <td style="white-space:nowrap;">${escapeHtml(item.noRM || "-")}</td>
                     <td style="font-weight:bold; color:#2c3e50;">${escapeHtml(item.namaPasien || "-")}</td>
-                    <td>${escapeHtml(item.noWA || "-")}</td>
+                    <td style="font-weight:600; color:#2980b9; white-space:nowrap;">${escapeHtml(infoDok.tampil)}</td>
+                    <td style="white-space:nowrap;">${escapeHtml(item.noWA || "-")}</td>
                     <td style="color:#555;"><small>${pesanTabel}</small></td>
                     <td style="text-align:center;">${badgeStatus}</td>
                     <td style="text-align:center;">${tombolAksi}</td>
                 </tr>
             `;
         });
-        
+
         tbody.innerHTML = html;
     };
 
     // =====================================================================
-    // 4. EKSEKUTOR MAGIC WHATSAPP & UPDATE STATUS 
+    // 4. EKSEKUTOR MAGIC WHATSAPP & UPDATE STATUS
     // =====================================================================
     window.kirimWaKontrol = function(noWA, namaPasien, tanggal, pesan, rowSheet, namaDokter) {
         if (!noWA || noWA === "-" || noWA === "") {
@@ -415,21 +462,15 @@
             noWaBersih = '62' + noWaBersih;
         }
 
-        // 2. Template Personalization (Detektif Rekam Medis)
-        let drTeks = "Dokter";
-        if (namaDokter && namaDokter !== "-" && namaDokter !== "undefined") {
-            let namaBersih = namaDokter.replace(/👨‍⚕️/g, "").trim();
-            drTeks = (!namaBersih.toLowerCase().startsWith("dr")) ? `drg. ${namaBersih}` : namaBersih;
-        }
-        
-        // let teksPesan = `Halo Kak ${namaPasien}, 👋\n\nKami dari *Klinik Anvaya* ingin mengingatkan bahwa jadwal kontrol gigi lanjutan kakak dengan ${drTeks} sudah dekat.\n\nApakah kakak berkenan kami bantu untuk reservasi Tanggal dan Jam kedatangan kontrol selanjutnya? 😊`;
-        let teksPesan = buatPesanWaKontrol(namaPasien, drTeks, tanggal);
-        
+        // 2. Template Personalization (Otomatis Mendatang vs Terlewat)
+        const drTeks = formatInfoDokter(namaDokter).untukWa;
+        const teksPesan = buatPesanWaKontrol(namaPasien, drTeks, tanggal);
+
         // 3. Eksekusi Buka WhatsApp
         let linkWA = `https://api.whatsapp.com/send?phone=${noWaBersih}&text=${encodeURIComponent(teksPesan)}`;
         window.open(linkWA, '_blank');
 
-        // 4. Update tampilan lokal secara instan agar status & ringkasan langsung sinkron
+        // 4. Update tampilan lokal secara instan
         const itemLokal = rawDataKontrol.find(item => Number(item.row) === Number(rowSheet));
         if (itemLokal) {
             itemLokal.status = "Sudah Di-WA";
@@ -449,11 +490,63 @@
         .then(res => {
             if (res.result === "success") {
                 setTimeout(() => {
-                    window.muatDataPengingat(); // Refresh sinkronisasi penuh dari server
+                    window.muatDataPengingat();
                 }, 2000);
             }
         })
         .catch(err => console.error("Gagal update status otomatis", err));
+    };
+
+    // =====================================================================
+    // 5. MANUAL OVERRIDE: TANDAI SELESAI (ANTISIPASI DOKTER PENGGANTI)
+    // =====================================================================
+    window.tandaiSelesaiKontrol = function(rowSheet, namaPasien, namaDokter) {
+        const infoDr = (namaDokter && namaDokter !== "-") ? ` (${namaDokter})` : "";
+        const setuju = confirm(
+            `Tandai jadwal kontrol atas nama "${namaPasien}"${infoDr} sebagai Telah Datang (Selesai)?\n\n` +
+            `Gunakan ini jika pasien kontrol dialihkan ke dokter pengganti atau sudah menyelesaikan kontrolnya.`
+        );
+        if (!setuju) return;
+
+        // Simpan status lama untuk rollback jika koneksi gagal
+        const itemLokal = rawDataKontrol.find(item => Number(item.row) === Number(rowSheet));
+        const statusSebelumnya = itemLokal ? itemLokal.status : "Menunggu";
+
+        if (itemLokal) {
+            itemLokal.status = "Telah Datang (Selesai)";
+            window.renderTabelPengingat();
+        }
+
+        fetch(WEB_APP_URL, {
+            method: "POST",
+            body: JSON.stringify({
+                action: "updateStatusKontrol",
+                row: rowSheet,
+                statusBaru: "Telah Datang (Selesai)"
+            })
+        })
+        .then(res => res.json())
+        .then(res => {
+            if (res.result === "success") {
+                setTimeout(() => {
+                    window.muatDataPengingat();
+                }, 1500);
+            } else {
+                if (itemLokal) {
+                    itemLokal.status = statusSebelumnya;
+                    window.renderTabelPengingat();
+                }
+                alert("⚠️ Gagal menandai selesai: " + (res.message || "Terjadi kesalahan server."));
+            }
+        })
+        .catch(err => {
+            console.error("Gagal manual override selesai:", err);
+            if (itemLokal) {
+                itemLokal.status = statusSebelumnya;
+                window.renderTabelPengingat();
+            }
+            alert("⚠️ Koneksi terputus. Status dikembalikan seperti semula.");
+        });
     };
 
     // Inisialisasi tanggal default saat DOM siap

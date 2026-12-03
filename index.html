@@ -2070,10 +2070,11 @@
             
             <div class="form-group" style="background: white; padding: 20px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;">
                 <!-- 1. Preset Rentang Waktu -->
-                <div style="flex: 1 1 240px;">
+                <div style="flex: 1 1 220px;">
                     <label for="filterWaktuKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Tampilkan Jadwal (Waktu Target):</label>
                     <select id="filterWaktuKontrol" onchange="window.onUbahPresetWaktuKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
                         <option value="hari_ini">🔴 Mendesak: Jadwal Hari Ini (H-0)</option>
+                        <option value="terlewat">⚠️ Terlewat / Overdue (Belum Datang)</option>
                         <option value="besok">🟡 Persiapan: Jadwal Besok (H-1)</option>
                         <option value="minggu_depan">🟢 7 Hari Kedepan</option>
                         <option value="bulan_depan">🟣 1 Bulan Kedepan (30 Hari)</option>
@@ -2084,18 +2085,26 @@
                 </div>
 
                 <!-- 2. Rentang Tanggal Dinamis (Dari - Sampai) -->
-                <div style="flex: 0 1 160px;">
+                <div style="flex: 0 1 150px;">
                     <label for="filterTglMulaiKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Dari Tanggal:</label>
                     <input type="date" id="filterTglMulaiKontrol" onchange="window.onUbahTanggalManualKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; box-sizing: border-box;">
                 </div>
 
-                <div style="flex: 0 1 160px;">
+                <div style="flex: 0 1 150px;">
                     <label for="filterTglAkhirKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Sampai Tanggal:</label>
                     <input type="date" id="filterTglAkhirKontrol" onchange="window.onUbahTanggalManualKontrol()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; box-sizing: border-box;">
                 </div>
 
-                <!-- 3. Filter Status WA -->
-                <div style="flex: 1 1 190px;">
+                <!-- 3. Filter Dokter Dinamis -->
+                <div style="flex: 1 1 180px;">
+                    <label for="filterDokterKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Filter Dokter:</label>
+                    <select id="filterDokterKontrol" onchange="window.renderTabelPengingat()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
+                        <option value="semua">👨‍⚕️ Semua Dokter</option>
+                    </select>
+                </div>
+
+                <!-- 4. Filter Status WA -->
+                <div style="flex: 1 1 170px;">
                     <label for="filterStatusKontrol" style="font-weight: bold; margin-bottom: 6px; display: block;">Filter Status:</label>
                     <select id="filterStatusKontrol" onchange="window.renderTabelPengingat()" style="height: 42px; width: 100%; border-radius: 4px; border: 1px solid #ccc; padding: 0 10px; font-weight: bold; cursor: pointer;">
                         <option value="semua">📋 Semua Status</option>
@@ -2104,9 +2113,9 @@
                     </select>
                 </div>
 
-                <!-- 4. Tombol Refresh -->
+                <!-- 5. Tombol Refresh -->
                 <div style="flex: 0 0 auto;">
-                    <button type="button" onclick="window.muatDataPengingat()" style="background-color: #3498db; color: white; border: none; padding: 0 20px; border-radius: 4px; cursor: pointer; font-weight: bold; height: 42px; white-space: nowrap;">🔄 Refresh Data</button>
+                    <button type="button" onclick="window.muatDataPengingat()" style="background-color: #3498db; color: white; border: none; padding: 0 18px; border-radius: 4px; cursor: pointer; font-weight: bold; height: 42px; white-space: nowrap;">🔄 Refresh Data</button>
                 </div>
             </div>
 
@@ -2120,6 +2129,7 @@
                             <th>Tgl Kontrol</th>
                             <th>No. RM</th>
                             <th>Nama Pasien</th>
+                            <th>Dokter</th>
                             <th>No. WhatsApp</th>
                             <th>Pesan Dokter</th>
                             <th style="text-align:center;">Status</th>
@@ -2127,7 +2137,7 @@
                         </tr>
                     </thead>
                     <tbody id="tabelPengingatBody">
-                        <tr><td colspan="7" style="text-align:center;">Silakan klik "Refresh Data" untuk memuat tugas... ⏳</td></tr>
+                        <tr><td colspan="8" style="text-align:center;">Silakan klik "Refresh Data" untuk memuat tugas... ⏳</td></tr>
                     </tbody>
                 </table>
             </div>
