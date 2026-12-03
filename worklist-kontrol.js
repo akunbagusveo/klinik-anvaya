@@ -8,6 +8,7 @@
 
     const PRESET_WAKTU_CONFIG = [
         { key: "hari_ini",     label: "🔴 Mendesak: Jadwal Hari Ini (H-0)",       startOffset: 0,    endOffset: 0 },
+        { key: "terlewat",     label: "⚠️ Terlewat / Overdue (Belum Datang)",     startOffset: null, endOffset: -1 },
         { key: "besok",        label: "🟡 Persiapan: Jadwal Besok (H-1)",         startOffset: 1,    endOffset: 1 },
         { key: "minggu_depan", label: "🟢 7 Hari Kedepan",                        startOffset: 0,    endOffset: 7 },
         { key: "bulan_depan",  label: "🟣 1 Bulan Kedepan (30 Hari)",             startOffset: 0,    endOffset: 30 },
@@ -20,6 +21,17 @@
         menunggu: { label: "⏳ Menunggu",     bg: "#f39c12" },
         sudah_wa: { label: "✅ Sudah Di-WA",  bg: "#27ae60" },
         selesai:  { label: "🏁 Telah Datang", bg: "#2980b9" }
+    };
+
+    const WA_TEMPLATE_CONFIG = {
+        mendatang:
+            "Halo Kak {namaPasien}, 👋\n\n" +
+            "Kami dari *Klinik Anvaya* ingin mengingatkan bahwa jadwal kontrol gigi lanjutan kakak dengan {namaDokter} sudah dekat.\n\n" +
+            "Apakah kakak berkenan kami bantu untuk reservasi Tanggal dan Jam kedatangan kontrol selanjutnya? 😊",
+        terlewat:
+            "Halo Kak {namaPasien}, 👋\n\n" +
+            "Kami dari *Klinik Anvaya* ingin menginformasikan bahwa jadwal kontrol gigi lanjutan kakak dengan {namaDokter} pada *{tanggalIndo}* telah terlewat.\n\n" +
+            "Agar perawatan gigi kakak tetap terjaga optimal, apakah kakak berkenan kami bantu untuk menjadwalkan ulang (reschedule) Tanggal dan Jam kedatangan kontrol selanjutnya? 😊"
     };
 
     // =====================================================================
@@ -38,6 +50,42 @@
         const d = new Date(baseDate.getTime());
         d.setDate(d.getDate() + offsetHari);
         return formatYMD(d);
+    }
+
+    function hitungSelisihHari(tglStr, baseDate) {
+        const parts = String(tglStr || "").split("-");
+        if (parts.length !== 3) return 0;
+        const tglTarget = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        const tglHariIni = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+        return Math.round((tglHariIni - tglTarget) / 86400000);
+    }
+
+    function formatTanggalIndo(tglStr) {
+        const parts = String(tglStr || "").split("-");
+        if (parts.length !== 3) return tglStr || "-";
+        const bulanIndo = [
+            "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+        ];
+        const blnIdx = Number(parts[1]) - 1;
+        const tgl = Number(parts[2]);
+        if (isNaN(blnIdx) || blnIdx < 0 || blnIdx > 11 || isNaN(tgl)) return tglStr;
+        return `${tgl} ${bulanIndo[blnIdx]} ${parts[0]}`;
+    }
+
+    function buatPesanWaKontrol(namaPasien, drTeks, tanggal) {
+        const hariTerlambat = tanggal ? hitungSelisihHari(tanggal, new Date()) : 0;
+        const tipeTemplate = hariTerlambat > 0 ? "terlewat" : "mendatang";
+        const template = WA_TEMPLATE_CONFIG[tipeTemplate] || WA_TEMPLATE_CONFIG.mendatang;
+
+        const dataPlaceholder = {
+            namaPasien: namaPasien || "",
+            namaDokter: drTeks || "Dokter",
+            tanggalIndo: formatTanggalIndo(tanggal),
+            hariTerlambat: String(Math.max(0, hariTerlambat))
+        };
+
+        return template.replace(/\{(\w+)\}/g, (_, key) => dataPlaceholder[key] ?? "");
     }
 
     function getJumlahKolom() {
@@ -118,9 +166,9 @@
         const preset = PRESET_WAKTU_CONFIG.find(p => p.key === presetKey);
         const hariIni = new Date();
 
-        if (preset && preset.startOffset !== null && preset.endOffset !== null) {
-            inputMulai.value = tambahHari(hariIni, preset.startOffset);
-            inputAkhir.value = tambahHari(hariIni, preset.endOffset);
+        if (preset && (preset.startOffset !== null || preset.endOffset !== null)) {
+            inputMulai.value = preset.startOffset !== null ? tambahHari(hariIni, preset.startOffset) : "";
+            inputAkhir.value = preset.endOffset !== null ? tambahHari(hariIni, preset.endOffset) : "";
         } else if (presetKey === "custom") {
             // Jika user pilih "Custom" saat input masih kosong, isi default 1 bulan kedepan agar siap diedit
             if (paksaTimpaCustom && !inputMulai.value && !inputAkhir.value) {
@@ -230,12 +278,12 @@
         let tglAkhir = inputAkhirEl ? inputAkhirEl.value.trim() : "";
 
         const presetAktif = PRESET_WAKTU_CONFIG.find(p => p.key === filterWaktu);
-        if (presetAktif && presetAktif.startOffset !== null && presetAktif.endOffset !== null) {
-            if (!tglMulai) {
+        if (presetAktif && (presetAktif.startOffset !== null || presetAktif.endOffset !== null)) {
+            if (presetAktif.startOffset !== null && !tglMulai) {
                 tglMulai = tambahHari(hariIni, presetAktif.startOffset);
                 if (inputMulaiEl) inputMulaiEl.value = tglMulai;
             }
-            if (!tglAkhir) {
+            if (presetAktif.endOffset !== null && !tglAkhir) {
                 tglAkhir = tambahHari(hariIni, presetAktif.endOffset);
                 if (inputAkhirEl) inputAkhirEl.value = tglAkhir;
             }
@@ -299,7 +347,16 @@
         let html = "";
         dataTerfilter.forEach(item => {
             const statusKey = normalizeStatusKey(item.status);
-            const bgRow = (item.tanggal === strHariIni && !isModeSelesai) ? "#fff3cd" : "transparent";
+            // const bgRow = (item.tanggal === strHariIni && !isModeSelesai) ? "#fff3cd" : "transparent";
+            const hariTerlambat = (!isModeSelesai && item.tanggal && item.tanggal < strHariIni)
+                ? hitungSelisihHari(item.tanggal, hariIni)
+                : 0;
+            const bgRow = isModeSelesai
+                ? "transparent"
+                : (item.tanggal === strHariIni ? "#fff3cd" : (hariTerlambat > 0 ? "#fdecea" : "transparent"));
+            const labelTerlambat = hariTerlambat > 0
+                ? `<br><span style="font-size:10px; font-weight:normal; color:#c0392b;">Lewat ${hariTerlambat} hari</span>`
+                : "";
 
             let badgeStatus, tombolAksi;
             if (statusKey === "selesai") {
@@ -327,7 +384,7 @@
 
             html += `
                 <tr style="background-color: ${bgRow}; transition: 0.3s;">
-                    <td style="font-weight:bold; color:#c0392b;">${escapeHtml(item.tanggal || "-")}</td>
+                    <td style="font-weight:bold; color:#c0392b;">${escapeHtml(item.tanggal || "-")}${labelTerlambat}</td>
                     <td>${escapeHtml(item.noRM || "-")}</td>
                     <td style="font-weight:bold; color:#2c3e50;">${escapeHtml(item.namaPasien || "-")}</td>
                     <td>${escapeHtml(item.noWA || "-")}</td>
@@ -365,7 +422,8 @@
             drTeks = (!namaBersih.toLowerCase().startsWith("dr")) ? `drg. ${namaBersih}` : namaBersih;
         }
         
-        let teksPesan = `Halo Kak ${namaPasien}, 👋\n\nKami dari *Klinik Anvaya* ingin mengingatkan bahwa jadwal kontrol gigi lanjutan kakak dengan ${drTeks} sudah dekat.\n\nApakah kakak berkenan kami bantu untuk reservasi Tanggal dan Jam kedatangan kontrol selanjutnya? 😊`;
+        // let teksPesan = `Halo Kak ${namaPasien}, 👋\n\nKami dari *Klinik Anvaya* ingin mengingatkan bahwa jadwal kontrol gigi lanjutan kakak dengan ${drTeks} sudah dekat.\n\nApakah kakak berkenan kami bantu untuk reservasi Tanggal dan Jam kedatangan kontrol selanjutnya? 😊`;
+        let teksPesan = buatPesanWaKontrol(namaPasien, drTeks, tanggal);
         
         // 3. Eksekusi Buka WhatsApp
         let linkWA = `https://api.whatsapp.com/send?phone=${noWaBersih}&text=${encodeURIComponent(teksPesan)}`;
