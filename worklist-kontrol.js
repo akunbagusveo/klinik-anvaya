@@ -34,6 +34,24 @@
             "Agar perawatan gigi kakak tetap terjaga optimal, apakah kakak berkenan kami bantu untuk menjadwalkan ulang (reschedule) Tanggal dan Jam kedatangan kontrol selanjutnya? 😊"
     };
 
+    const AKSI_WORKLIST_CONFIG = {
+        hubungiWa: {
+            label: "📲 Hubungi via WA",
+            tooltip: "Hubungi pasien via WhatsApp (otomatis ubah status menjadi Sudah Di-WA)"
+        },
+        tutupJadwal: {
+            label: "✔️ Tutup Jadwal",
+            tooltip: "Tutup jadwal kontrol secara manual (khusus dokter pengganti / pasien batal kontrol)",
+            konfirmasi:
+                "Tutup jadwal kontrol atas nama \"{namaPasien}\"{infoDokter} dan pindahkan ke Riwayat Selesai?\n\n" +
+                "• Gunakan tombol ini HANYA jika pasien dialihkan ke dokter pengganti, batal kontrol, atau sudah datang.\n" +
+                "• Jika baru selesai mengirim WhatsApp, klik BATAL (status sudah otomatis tercatat Di-WA)."
+        },
+        sudahSelesai: {
+            label: "✔️ Selesai"
+        }
+    };
+
     // =====================================================================
     // HELPER DINAMIS (TANGGAL, DOKTER, STATUS, KEAMANAN STRING & KOLOM)
     // =====================================================================
@@ -420,8 +438,8 @@
 
                 tombolAksi = `
                     <div style="display:inline-flex; gap:6px; justify-content:center; align-items:center; flex-wrap:nowrap;">
-                        <button type="button" onclick="window.kirimWaKontrol('${amanWa}', '${amanNama}', '${amanTanggal}', '${amanPesan}', ${item.row}, '${amanDokter}')" style="background:#25D366; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="Hubungi pasien via WhatsApp"><i style="font-style:normal;">📲</i> Hubungi via WA</button>
-                        <button type="button" onclick="window.tandaiSelesaiKontrol(${item.row}, '${amanNama}', '${amanDokterTampil}')" style="background:#34495e; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="Tandai jadwal ini telah datang / selesai (Manual Override)">✔️ Selesai</button>
+                        <button type="button" onclick="window.kirimWaKontrol('${amanWa}', '${amanNama}', '${amanTanggal}', '${amanPesan}', ${item.row}, '${amanDokter}')" style="background:#25D366; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="${escapeHtml(AKSI_WORKLIST_CONFIG.hubungiWa.tooltip)}">${escapeHtml(AKSI_WORKLIST_CONFIG.hubungiWa.label)}</button>
+                        <button type="button" onclick="window.tandaiSelesaiKontrol(${item.row}, '${amanNama}', '${amanDokterTampil}')" style="background:#34495e; color:white; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.1);" title="${escapeHtml(AKSI_WORKLIST_CONFIG.tutupJadwal.tooltip)}">${escapeHtml(AKSI_WORKLIST_CONFIG.tutupJadwal.label)}</button>
                     </div>
                 `;
             }
@@ -502,10 +520,10 @@
     // =====================================================================
     window.tandaiSelesaiKontrol = function(rowSheet, namaPasien, namaDokter) {
         const infoDr = (namaDokter && namaDokter !== "-") ? ` (${namaDokter})` : "";
-        const setuju = confirm(
-            `Tandai jadwal kontrol atas nama "${namaPasien}"${infoDr} sebagai Telah Datang (Selesai)?\n\n` +
-            `Gunakan ini jika pasien kontrol dialihkan ke dokter pengganti atau sudah menyelesaikan kontrolnya.`
-        );
+        const pesanKonfirmasi = AKSI_WORKLIST_CONFIG.tutupJadwal.konfirmasi
+            .replace("{namaPasien}", namaPasien || "-")
+            .replace("{infoDokter}", infoDr);
+        const setuju = confirm(pesanKonfirmasi);
         if (!setuju) return;
 
         // Simpan status lama untuk rollback jika koneksi gagal
