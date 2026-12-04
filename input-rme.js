@@ -1287,6 +1287,63 @@
             if (res.result === "success" && res.data && res.data.length > 0) {
                 const dataRiwayat = res.data.reverse(); 
                 window.currentHistoryData = dataRiwayat; 
+
+                // Helper dinamis untuk menampilkan Tanggal Target + Catatan Pro Kontrol tanpa mengubah data asli (aman untuk tombol Edit)
+                const renderBlokProKontrol = (record) => {
+                    let tglKontrol = String(record.tanggalKontrol || "").trim();
+                    let teksCatatan = String(record.proKontrol || "").trim();
+
+                    // Fallback dinamis jika data lama belum sempat dipisah backend
+                    if (!tglKontrol && teksCatatan) {
+                        const matchTgl = teksCatatan.match(/Tgl Kontrol:\s*([0-9]{2,4}[-/][0-9]{2}[-/][0-9]{2,4})/i);
+                        if (matchTgl && matchTgl[1]) tglKontrol = matchTgl[1].trim();
+                    }
+
+                    // Bersihkan sisa label tanggal/catatan khusus untuk tampilan (termasuk jika tanpa newline)
+                    teksCatatan = teksCatatan
+                        .replace(/🗓️?\s*Tgl Kontrol:\s*[^\r\n]*(\r?\n)?/gi, "")
+                        .replace(/^\s*📝?\s*Catatan:\s*/i, "")
+                        .trim();
+
+                    // Normalisasi & format tanggal ke Bahasa Indonesia (misal: 9 Desember 2026)
+                    let badgeTanggalHtml = "";
+                    if (tglKontrol && tglKontrol !== "-") {
+                        let tglNorm = tglKontrol.replace(/\//g, "-");
+                        let parts = tglNorm.split("-");
+                        let tahun, bulanIdx, hari;
+
+                        if (parts.length === 3 && parts[0].length === 4) {
+                            tahun = Number(parts[0]); bulanIdx = Number(parts[1]) - 1; hari = Number(parts[2]);
+                        } else if (parts.length === 3 && parts[2].length === 4) {
+                            hari = Number(parts[0]); bulanIdx = Number(parts[1]) - 1; tahun = Number(parts[2]);
+                        }
+
+                        const namaBulan = [
+                            "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+                            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+                        ];
+                        const tglTampil = (!isNaN(tahun) && !isNaN(hari) && bulanIdx >= 0 && bulanIdx <= 11)
+                            ? `${hari} ${namaBulan[bulanIdx]}${tahun}`
+                            : tglKontrol;
+
+                        badgeTanggalHtml = `<div style="display:inline-block; background-color:#f4ecf7; border:1px solid #d2b4de; color:#6c3483; font-size:12px; font-weight:bold; padding:3px 9px; border-radius:5px; margin:4px 0;">🗓️ Jadwal Kontrol: ${tglTampil}</div>`;
+                    }
+
+                    const adaCatatan = teksCatatan !== "" && teksCatatan !== "-";
+                    if (!badgeTanggalHtml && !adaCatatan) {
+                        return `<span style="white-space:pre-wrap;">-</span>`;
+                    }
+
+                    let catatanHtml = "";
+                    if (adaCatatan) {
+                        const formattedCatatan = typeof window.formatKeBulletPoin === "function"
+                            ? window.formatKeBulletPoin(teksCatatan)
+                            : teksCatatan;
+                        catatanHtml = `${badgeTanggalHtml ? '<br>' : ''}<span style="white-space:pre-wrap;">${formattedCatatan}</span>`;
+                    }
+
+                    return `${badgeTanggalHtml}${catatanHtml}`;
+                };
                 
                 dataRiwayat.forEach(r => {
                     let linkFotoHtml = r.linkFoto && r.linkFoto !== "-" ? `<a href="${r.linkFoto}" target="_blank" style="display:inline-block; margin-top:8px; color:#2980b9; font-weight:bold; z-index:10; position:relative;">🖼️ Lihat Lampiran Foto</a>` : '';
@@ -1380,7 +1437,7 @@
                             <div style="margin-bottom:8px; color:#c0392b;"><strong>📌 Diagnosa:</strong><br><span style="white-space:pre-wrap;">${typeof window.formatKeBulletPoin === "function" ? window.formatKeBulletPoin(r.diagnosa) : (r.diagnosa || '-')}</span></div>
                             <div style="margin-bottom:8px;"><strong>🛠️ Tindakan:</strong><br><span style="white-space:pre-wrap;">${tampilanTindakanHtml || '-'}</span></div>
                             <div style="margin-bottom:8px; color:#2980b9;"><strong>📋 Pro Perawatan:</strong> <br><span style="white-space:pre-wrap;">${typeof window.formatKeBulletPoin === "function" ? window.formatKeBulletPoin(r.proPerawatan) : (r.proPerawatan || '-')}</span></div>
-                            <div style="margin-bottom:8px; color:#8e44ad;"><strong>🔁 Pro Kontrol:</strong> <br><span style="white-space:pre-wrap;">${typeof window.formatKeBulletPoin === "function" ? window.formatKeBulletPoin(r.proKontrol) : (r.proKontrol || '-')}</span></div>
+                            <div style="margin-bottom:8px; color:#8e44ad;"><strong>🔁 Pro Kontrol:</strong> <br>${renderBlokProKontrol(r)}</div>
                             <div style="margin-bottom:8px; font-family:monospace; font-weight:bold;"><strong>💊 Resep:</strong><br><span style="white-space:pre-wrap;">${typeof window.formatKeBulletPoin === "function" ? window.formatKeBulletPoin(r.resep) : (r.resep || '-')}</span></div>
                             ${linkFotoHtml}
                             ${linkPdfHtml}
